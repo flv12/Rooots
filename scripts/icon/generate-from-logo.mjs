@@ -1,7 +1,7 @@
 // Generates the icon set from the master logo (assets/logo/rooots-logo.png, 1024 px, transparent corners).
 // Usage: node scripts/icon/generate-from-logo.mjs
 //
-// Outputs in assets/images/: icon, android-icon-{foreground,background,monochrome}, splash-icon,
+// Outputs in assets/images/: icon, android-icon-{foreground,background,monochrome}, splash-icon (empty), sprout-* (animated splash layers),
 // notification-icon (simplified silhouette, drawn separately because the full logo is unreadable at 24 dp), favicon.
 import { writeFileSync } from 'node:fs';
 
@@ -36,33 +36,38 @@ const disc = (r, feather) =>
     `<svg width="${SIZE}" height="${SIZE}"><defs><radialGradient id="g" cx="50%" cy="50%" r="50%"><stop offset="${((r - feather) / (SIZE / 2)) * 100}%" stop-color="#fff"/><stop offset="${(r / (SIZE / 2)) * 100}%" stop-color="#000"/></radialGradient></defs><rect width="${SIZE}" height="${SIZE}" fill="url(#g)"/></svg>`,
   );
 
-// Full-bleed square version of the logo (the platform applies its own mask).
-const square = await sharp(SRC)
-  .extract({ left: 48, top: 40, width: 920, height: 920 })
-  .resize(SIZE, SIZE)
-  .flatten({ background: GREEN })
-  .png()
-  .toBuffer();
-
-// Logo scaled by `k` around its centre on a transparent 1024 canvas, no rounded-square shadow.
-async function scaledLogo(k) {
-  const opaque = await sharp(SRC).extractChannel(3).threshold(200).blur(1.2).toBuffer();
-  const clean = await withAlpha(await sharp(SRC).removeAlpha().png().toBuffer(), opaque);
-  const w = Math.round(SIZE * k);
-  const resized = await sharp(clean).resize(w, w).png().toBuffer();
-  return sharp({
-    create: { width: SIZE, height: SIZE, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } },
-  })
-    .composite([
-      {
-        input: resized,
-        left: Math.round(SIZE / 2 - CX * k),
-        top: Math.round(SIZE / 2 - CY * k),
-      },
-    ])
+// The source has transparent corners and a soft grey shadow under the rounded square. Each such
+// pixel takes the colour of the first opaque pixel found walking towards the centre, so the icon
+// has no grey fringe and no odd corners.
+async function opaqueSquare() {
+  const { data } = await sharp(SRC).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  const solid = (x, y) => data[(y * SIZE + x) * 4 + 3] >= 215;
+  const out = Buffer.alloc(SIZE * SIZE * 3);
+  const mid = SIZE / 2;
+  for (let y = 0; y < SIZE; y++) {
+    for (let x = 0; x < SIZE; x++) {
+      let sx = x;
+      let sy = y;
+      for (let n = 0; !solid(Math.round(sx), Math.round(sy)) && n < SIZE; n++) {
+        const d = Math.hypot(mid - sx, mid - sy) || 1;
+        sx += ((mid - sx) / d) * 2;
+        sy += ((mid - sy) / d) * 2;
+      }
+      const i = (Math.round(sy) * SIZE + Math.round(sx)) * 4;
+      for (let c = 0; c < 3; c++) out[(y * SIZE + x) * 3 + c] = data[i + c];
+    }
+  }
+  return sharp(out, { raw: { width: SIZE, height: SIZE, channels: 3 } })
     .png()
     .toBuffer();
 }
+
+// Full-bleed square version of the logo (the platform applies its own mask).
+const square = await sharp(await opaqueSquare())
+  .extract({ left: 48, top: 40, width: 920, height: 920 })
+  .resize(SIZE, SIZE)
+  .png()
+  .toBuffer();
 
 // Logo cropped to a feathered disc (adaptive-icon foreground / monochrome source).
 // Android keeps the central 66 % (radius ~340) of the 1024 canvas visible, the artwork fits inside r = 320.
@@ -135,17 +140,51 @@ save(
 save('icon.png', square);
 save('favicon.png', await sharp(square).resize(48, 48).png().toBuffer());
 
-// Splash: the rounded-square logo, sized so the artwork stays inside the circle Android 12+ crops to.
-save('splash-icon.png', await scaledLogo(0.9));
+// Simplified silhouette: two big leaves and a stem, drawn in a 96 box.
+const leaf = (fill, flip) =>
+  `<path transform="${flip ? 'translate(96 0) scale(-1 1)' : ''}" d="M49 63 C 47 32 64 11 92 6 C 94 38 79 62 49 63 Z" fill="${fill}"/>`;
+const sprout = (fill) =>
+  `${leaf(fill, false)}${leaf(fill, true)}<rect x="43" y="52" width="10" height="40" rx="5" fill="${fill}"/>`;
 
-// Notification icon: two big leaves and a stem, no text / ring / roots. White on transparent, 96 px,
-// filling the canvas because Android only shows the alpha shape at ~24 dp.
-const leaf = (flip) =>
-  `<path transform="${flip ? 'translate(96 0) scale(-1 1)' : ''}" d="M49 63 C 47 32 64 11 92 6 C 94 38 79 62 49 63 Z" fill="#fff"/>`;
-const notif = `<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96">${leaf(false)}${leaf(true)}<rect x="43" y="52" width="10" height="40" rx="5" fill="#fff"/></svg>`;
+// Notification icon: fills the canvas, white (Android only uses the alpha channel).
 save(
   'notification-icon.png',
-  await sharp(Buffer.from(notif), { density: 288 }).resize(96, 96).png().toBuffer(),
+  await sharp(
+    Buffer.from(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96">${sprout('#fff')}</svg>`,
+    ),
+    { density: 288 },
+  )
+    .resize(96, 96)
+    .png()
+    .toBuffer(),
+);
+
+// Native splash: an empty transparent image, so only the background colour shows. The app then
+// plays the animated sprout (src/components/animated-splash.tsx) from the three layers below.
+save(
+  'splash-icon.png',
+  await sharp({
+    create: { width: SIZE, height: SIZE, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } },
+  })
+    .png()
+    .toBuffer(),
+);
+const layer = (body) =>
+  sharp(
+    Buffer.from(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96">${body}</svg>`,
+    ),
+    { density: 288 },
+  )
+    .resize(384, 384)
+    .png()
+    .toBuffer();
+save('sprout-leaf-right.png', await layer(leaf('#fff', false)));
+save('sprout-leaf-left.png', await layer(leaf('#fff', true)));
+save(
+  'sprout-stem.png',
+  await layer('<rect x="43" y="52" width="10" height="40" rx="5" fill="#fff"/>'),
 );
 
 console.log('Icon set generated in assets/images/');

@@ -8,8 +8,9 @@ import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { SQLiteProvider, useSQLiteContext } from 'expo-sqlite';
-import { useEffect, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 
+import { AnimatedSplash } from '@/components/animated-splash';
 import { ToastProvider } from '@/components/toast';
 import { migrate } from '@/db/migrations';
 import { useReminderSync } from '@/notifications/use-reminder-sync';
@@ -29,9 +30,7 @@ export default function RootLayout() {
     Inter_600SemiBold,
   });
 
-  useEffect(() => {
-    if (loaded || error) SplashScreen.hideAsync().catch(() => {});
-  }, [loaded, error]);
+  const [splashDone, setSplashDone] = useState(false);
 
   if (!loaded && !error) return null;
 
@@ -93,6 +92,12 @@ export default function RootLayout() {
           </ToastProvider>
         </PersistentStore>
       </SQLiteProvider>
+      {splashDone ? null : (
+        <AnimatedSplash
+          onReady={() => SplashScreen.hideAsync().catch(() => {})}
+          onDone={() => setSplashDone(true)}
+        />
+      )}
     </ThemeProvider>
   );
 }
