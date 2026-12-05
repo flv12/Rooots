@@ -108,6 +108,8 @@ type Store = AppData & {
   /** Puts back a deleted log as it was (undo). */
   restoreLog: (log: CareLog) => void;
   clearAll: () => void;
+  /** Re-reads everything from the database (after an import). */
+  reload: () => Promise<void>;
   updateSettings: (patch: Partial<Settings>) => void;
 };
 
@@ -347,6 +349,12 @@ export function PlantsStoreProvider({ db, children }: { db: SqlDb; children: Rea
     [db, persist],
   );
 
+  /** Re-reads everything from the database (after an import wrote to it behind the store's back). */
+  const reload = useCallback(async () => {
+    await queue.current;
+    dispatch({ type: 'loaded', data: await repo.loadState(db) });
+  }, [db]);
+
   const clearAll = useCallback(
     () => replace({ plants: [], logs: [], photos: [], notes: [] }),
     [replace],
@@ -382,6 +390,7 @@ export function PlantsStoreProvider({ db, children }: { db: SqlDb; children: Rea
       removeLog,
       restoreLog,
       clearAll,
+      reload,
       updateSettings,
     }),
     [
@@ -400,6 +409,7 @@ export function PlantsStoreProvider({ db, children }: { db: SqlDb; children: Rea
       removeLog,
       restoreLog,
       clearAll,
+      reload,
       updateSettings,
     ],
   );

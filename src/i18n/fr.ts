@@ -320,6 +320,30 @@ export const fr = {
     clearAll: 'Tout effacer',
     clearAllHint: 'Supprime toutes vos plantes, leur historique et leurs photos.',
     clearAllConfirm: 'Cette action est définitive.',
+    exportBackup: 'Exporter une sauvegarde',
+    exportBackupHint: (last: string | null) =>
+      last ? `Dernière sauvegarde : ${last}` : 'Jamais sauvegardé',
+    exportBackupPreparing: 'Préparation de la sauvegarde…',
+    exportBackupDone: (photos: number, missing: number) =>
+      missing === 0
+        ? `Sauvegarde prête (${photos} photo${photos > 1 ? 's' : ''})`
+        : `Sauvegarde prête, mais ${missing} photo${missing > 1 ? 's introuvables n’ont' : ' introuvable n’a'} pas pu être incluse${missing > 1 ? 's' : ''}`,
+    exportBackupFailed: 'La sauvegarde a échoué',
+    importBackup: 'Importer une sauvegarde',
+    importBackupHint: 'Restaure vos plantes et photos depuis une sauvegarde',
+    importConfirmTitle: 'Remplacer vos données ?',
+    importConfirmBody: (
+      file: { plants: number; archived: number; photos: number },
+      current: { plants: number; archived: number },
+    ) =>
+      `Le fichier contient ${file.plants} plante${file.plants > 1 ? 's' : ''} (dont ${file.archived} archivée${file.archived > 1 ? 's' : ''}) et ${file.photos} photo${file.photos > 1 ? 's' : ''}.\n\nVos ${current.plants} plante${current.plants > 1 ? 's' : ''} actuelle${current.plants > 1 ? 's' : ''} (dont ${current.archived} archivée${current.archived > 1 ? 's' : ''}) seront effacées et remplacées.`,
+    importReplace: 'Remplacer',
+    importing: 'Restauration en cours…',
+    importDone: (plants: number, photos: number, missing: number) =>
+      `${plants} plante${plants > 1 ? 's' : ''} et ${photos} photo${photos > 1 ? 's' : ''} restaurée${photos > 1 ? 's' : ''}${missing > 0 ? ` (${missing} photo${missing > 1 ? 's' : ''} absente${missing > 1 ? 's' : ''} du fichier)` : ''}`,
+    importInvalid: 'Ce fichier n’est pas une sauvegarde Rooots valide',
+    importTooNew: 'Ce fichier vient d’une version plus récente de Rooots : mettez l’app à jour.',
+    importFailed: 'La restauration a échoué, vos données n’ont pas été modifiées',
     about: 'À propos',
     credits: 'Crédits et sources',
     version: 'Version',

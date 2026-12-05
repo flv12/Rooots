@@ -6,6 +6,7 @@ import type { ComponentProps, ReactNode } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useBackup } from '@/backup/use-backup';
 import { AppText } from '@/components/app-text';
 import { Card, SectionTitle } from '@/components/section';
 import { useToast } from '@/components/toast';
@@ -22,6 +23,14 @@ export default function SettingsScreen() {
   const { plants, clearAll, settings, updateSettings } = usePlantsStore();
   const archivedCount = plants.filter((p) => p.archived).length;
   const toast = useToast();
+  const backup = useBackup();
+  const lastBackup = backup.lastBackupAt
+    ? new Date(backup.lastBackupAt).toLocaleDateString('fr-FR', {
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric',
+      })
+    : null;
 
   const enabled = settings.remindersEnabled;
   const timeLabel = `${pad(settings.reminderHour)}:${pad(settings.reminderMinute)}`;
@@ -126,6 +135,18 @@ export default function SettingsScreen() {
           hint={fr.archive.settingsHint(archivedCount)}
           chevron
           onPress={() => router.push('/archived')}
+        />
+        <Row
+          icon="download-outline"
+          label={fr.settings.exportBackup}
+          hint={fr.settings.exportBackupHint(lastBackup)}
+          onPress={backup.busy ? undefined : backup.exportNow}
+        />
+        <Row
+          icon="push-outline"
+          label={fr.settings.importBackup}
+          hint={fr.settings.importBackupHint}
+          onPress={backup.busy ? undefined : backup.importNow}
         />
         <Row
           icon="trash-outline"

@@ -246,3 +246,39 @@ describe('meta flags', () => {
     ]);
   });
 });
+
+describe('replaceAll with settings', () => {
+  it('writes the settings in the same transaction as the data', async () => {
+    await savePlant(db, plant({ id: 'old' }));
+    await replaceAll(db, {
+      plants: [plant({ id: 'new' })],
+      logs: [],
+      photos: [],
+      notes: [],
+      settings: { remindersEnabled: false, reminderHour: 7, reminderMinute: 30 },
+    });
+    const state = await loadState(db);
+    expect(state.plants.map((p) => p.id)).toEqual(['new']);
+    expect(state.settings).toEqual({
+      remindersEnabled: false,
+      reminderHour: 7,
+      reminderMinute: 30,
+    });
+  });
+
+  it('changes nothing when an insert fails midway', async () => {
+    await savePlant(db, plant({ id: 'old' }));
+    await saveSettings(db, { remindersEnabled: true, reminderHour: 9, reminderMinute: 0 });
+    const invalid = plant({ id: 'bad', catalogId: null, waterEveryDays: null });
+    await expect(
+      replaceAll(db, {
+        plants: [plant({ id: 'ok' }), invalid],
+        logs: [],
+        settings: { remindersEnabled: false, reminderHour: 1, reminderMinute: 1 },
+      }),
+    ).rejects.toThrow();
+    const state = await loadState(db);
+    expect(state.plants.map((p) => p.id)).toEqual(['old']);
+    expect(state.settings.reminderHour).toBe(9);
+  });
+});

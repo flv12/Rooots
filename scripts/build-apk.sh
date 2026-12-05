@@ -2,7 +2,21 @@
 # Builds a standalone release APK locally (no Expo account): JDK 17 + Android SDK in $HOME.
 # Output: dist/rooots.apk (signed with the local debug key — fine for personal installs,
 # not for the Play Store).
+# APP_VARIANT=dev: builds dist/rooots-dev.apk instead, a separate app ("Rooots Dev", com.rooots.dev)
+# that installs next to the prod one with its own data, and never overwrites dist/rooots.apk.
 set -euo pipefail
+
+# Keep the machine usable during the build: by default use 75% of the CPU cores, at low priority.
+# BUILD_CORES=<n> sets the number of cores, BUILD_CORES=all removes the limit.
+if [ -z "${BUILD_LIMITED:-}" ] && command -v taskset >/dev/null; then
+  total=$(nproc)
+  cores="${BUILD_CORES:-$((total * 3 / 4))}"
+  if [ "$cores" != "all" ] && [ "$cores" -ge 1 ] && [ "$cores" -lt "$total" ]; then
+    export BUILD_LIMITED=1
+    exec nice -n 10 taskset -c "0-$((cores - 1))" bash "$0" "$@"
+  fi
+fi
+
 cd "$(dirname "$0")/.."
 
 export JAVA_HOME="${JAVA_HOME:-$HOME/.local/jdk-17}"
@@ -26,7 +40,8 @@ node -e '
   app.expo.version = process.argv[2];
   fs.writeFileSync("app.json", JSON.stringify(app, null, 2) + "\n");
 ' "$VERSION_CODE" "$VERSION"
-CI=1 npx expo prebuild --platform android --no-install
+# --clean: android/ may have been generated for the other variant (different application id).
+CI=1 npx expo prebuild --platform android --no-install --clean
 mv -f package.json.bak package.json
 echo "sdk.dir=$ANDROID_HOME" > android/local.properties
 # Always sign with the same key, whatever prebuild generates: Android only installs an update
@@ -44,6 +59,12 @@ WORKERS="${WORKERS:-2}"
   -Pkotlin.daemon.jvmargs="-Xmx1536m")
 
 mkdir -p dist
-cp android/app/build/outputs/apk/release/app-release.apk dist/rooots.apk
-echo "$VERSION" > dist/version.txt
-echo "APK: dist/rooots.apk"
+if [ "${APP_VARIANT:-}" = "dev" ]; then
+  # Side-by-side test build (com.rooots.dev): never touches the prod APK or its data.
+  cp android/app/build/outputs/apk/release/app-release.apk dist/rooots-dev.apk
+  echo "APK: dist/rooots-dev.apk"
+else
+  cp android/app/build/outputs/apk/release/app-release.apk dist/rooots.apk
+  echo "$VERSION" > dist/version.txt
+  echo "APK: dist/rooots.apk"
+fi

@@ -193,21 +193,34 @@ export async function setPrimaryPhoto(
   ]);
 }
 
-export async function saveSettings(db: SqlDb, settings: Settings): Promise<void> {
-  await db.withTransactionAsync(async () => {
-    for (const [key, value] of Object.entries(settings)) {
-      await db.runAsync(
-        'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
-        [key, JSON.stringify(value)],
-      );
-    }
-  });
+async function writeSettings(db: SqlDb, settings: Settings): Promise<void> {
+  for (const [key, value] of Object.entries(settings)) {
+    await db.runAsync(
+      'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
+      [key, JSON.stringify(value)],
+    );
+  }
 }
 
-/** Wipes plants, logs and photos (not settings) and inserts the given data. */
+export async function saveSettings(db: SqlDb, settings: Settings): Promise<void> {
+  await db.withTransactionAsync(() => writeSettings(db, settings));
+}
+
+/**
+ * Wipes plants, logs, photos and notes and inserts the given data, all in one transaction.
+ * Settings are left alone unless given, in which case they are replaced in the same transaction.
+ */
 export async function replaceAll(
   db: SqlDb,
-  data: { plants: Plant[]; logs: CareLog[]; photos?: PlantPhoto[]; notes?: PlantNote[] },
+  data: {
+    plants: Plant[];
+    logs: CareLog[];
+    photos?: PlantPhoto[];
+    notes?: PlantNote[];
+    settings?: Settings;
+    /** Internal flags (see `setMeta`) written in the same transaction. */
+    meta?: Record<string, string>;
+  },
 ): Promise<void> {
   await db.withTransactionAsync(async () => {
     await db.execAsync(
@@ -217,6 +230,8 @@ export async function replaceAll(
     for (const l of data.logs) await insertLog(db, l);
     for (const ph of data.photos ?? []) await insertPhoto(db, ph);
     for (const n of data.notes ?? []) await saveNote(db, n);
+    if (data.settings) await writeSettings(db, data.settings);
+    for (const [key, value] of Object.entries(data.meta ?? {})) await setMeta(db, key, value);
   });
 }
 
