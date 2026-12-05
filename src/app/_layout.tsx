@@ -7,16 +7,22 @@ import { useFonts } from 'expo-font';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { SQLiteProvider, useSQLiteContext } from 'expo-sqlite';
+import { SQLiteProvider, useSQLiteContext, type SQLiteDatabase } from 'expo-sqlite';
 import { useState, type ReactNode } from 'react';
 
 import { AnimatedSplash } from '@/components/animated-splash';
 import { ToastProvider } from '@/components/toast';
+import { recoverBackupState } from '@/backup/device';
 import { migrate } from '@/db/migrations';
 import { useReminderSync } from '@/notifications/use-reminder-sync';
 import { fr } from '@/i18n/fr';
 import { PlantsStoreProvider } from '@/store/plants-store';
 import { fonts, useTheme } from '@/theme';
+
+async function initDatabase(db: SQLiteDatabase) {
+  await migrate(db);
+  await recoverBackupState(db);
+}
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -49,7 +55,7 @@ export default function RootLayout() {
 
   return (
     <ThemeProvider value={navTheme}>
-      <SQLiteProvider databaseName="plants.db" onInit={migrate}>
+      <SQLiteProvider databaseName="plants.db" onInit={initDatabase}>
         <PersistentStore>
           <ToastProvider>
             <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
